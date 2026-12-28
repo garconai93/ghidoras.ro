@@ -13,6 +13,8 @@ ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode 
 PARK = re.compile(r"domain (name )?(is|may be) for sale|buy this domain|domeniu(l)? (este )?(de vanzare|de vânzare|expirat|parcat)|parked (free|domain)|sedoparking|hugedomains|this domain has expired|domain has expired|afternic|dan\.com/buy|parkingcrew|bodis\.com", re.I)
 SOC = re.compile(r"(^|\.)(facebook|instagram|booking|airbnb|tripadvisor|google|wikipedia|tiktok|youtube)\.", re.I)  # răspund altfel roboților
 
+MANUAL = ["http://brasov.24fun.ro/locatii/arhive_ultra_lounge-7228.html", "https://hygge.com.ro/rezervari/", "http://mugshot.ro/"]  # confirmate de o verificare separată
+
 
 def urls():
     S = set()
@@ -33,9 +35,11 @@ def dns(h):
     for u in ("https://dns.google/resolve?type=A&name=", "https://cloudflare-dns.com/dns-query?type=A&name="):
         for k in range(4):
             try:
-                d = json.load(urllib.request.urlopen(urllib.request.Request(u + h, headers={"Accept": "application/dns-json"}), timeout=15)); st.append((d["Status"], any(a["type"] == 1 for a in d.get("Answer", [])))); break
+                d = json.load(urllib.request.urlopen(urllib.request.Request(u + h, headers={"Accept": "application/dns-json"}), timeout=15))
+                if d["Status"] == 2 and k < 2: time.sleep(4); continue  # serverul domeniului nu răspunde: mai întrebăm
+                st.append((d["Status"], any(a["type"] == 1 for a in d.get("Answer", [])))); break
             except Exception: time.sleep(1.5 * (k + 1))
-    return h, len(st) == 2 and all(s == 3 or (s == 0 and not a) for s, a in st), st
+    return h, len(st) == 2 and all(s in (2, 3) or (s == 0 and not a) for s, a in st), st
 
 
 def http(u):
@@ -57,6 +61,7 @@ if __name__ == "__main__":
     M = {u: "domeniu inexistent" for u in U if D[H(u)][0]}
     with ThreadPoolExecutor(24) as ex: X = dict(ex.map(http, [u for u in U if u not in M and not SOC.search("." + H(u))]))
     M |= {u: r for u, r in X.items() if r in ("404", "410", "parcat")}
+    M |= {u: "semnalat manual" for u in MANUAL if u in U}
     (R / "linkuri-moarte.json").write_text(json.dumps(M, ensure_ascii=False, indent=0, sort_keys=True))
     Path("/tmp/linkuri-rest.json").write_text(json.dumps({u: r for u, r in X.items() if u not in M and r != "ok"}, ensure_ascii=False, indent=0))
     print("moarte:", len(M), flush=True)
