@@ -19,7 +19,7 @@ SHI = '<svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="curre
 PUS = '<svg class="pus" viewBox="0 0 120 120" fill="none" stroke="#fff" stroke-width="5" role="img" aria-label="Ștampilat"><circle cx="60" cy="60" r="52" fill="rgba(12,26,75,.68)"/><circle cx="60" cy="60" r="41" stroke-width="2.5"/><path d="M42 61l13 13 25-28" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>'
 DATA = ROOT / "ghid" / "ghid.json"
 LOC = json.loads((ROOT / "ghid" / "localuri.json").read_text()) if (ROOT / "ghid" / "localuri.json").exists() else {}
-ALTE = json.loads((ROOT / "ghid" / "alte.json").read_text())  # orașe fără obiective cu poză: listă din OpenStreetMap și Overture
+ALTE = json.loads((ROOT / "ghid" / "alte.json").read_text())  # orașe cu puține obiective cu poză: listă din OpenStreetMap și Overture
 CENTRU = {"toplita": [46.924, 25.349], "victoria": [45.7295, 24.7012], "rosiori-de-vede": [44.112, 24.9931]}  # centre greșite în Wikidata
 GRUP = {"manca": ("Restaurante", "Unde mănânci"), "cafea": ("Cafenele", "Cafenele și cofetării"), "seara": ("Baruri și cluburi", "Baruri și cluburi")}
 CATS = {"cetati": "Cetăți și palate", "muzee": "Muzee și cultură", "biserici": "Biserici și mănăstiri",
@@ -145,7 +145,10 @@ def prepare():
                        "elev": c.get("elev"), "site": c.get("site"), "wp": c.get("wp"), "t": clean(txt, 620), "im": im, "imsrc": src,
                        "in": ins, "near": near})
     used = {i for c in cities for i in c["in"] + [x for x, _ in c["near"]]}
+    muta = json.loads((ROOT / "ghid" / "muta.json").read_text())  # locuri aflate în limita orașului, fără oraș în Wikidata
     for c in cities:
+        for q in muta.get(c["s"], []):
+            if q in pois and q not in c["in"]: c["in"].append(q); c["near"] = [x for x in c["near"] if x[0] != q]
         if c["s"] in CENTRU:
             c["at"] = CENTRU[c["s"]]; c["near"] = sorted(([i, round(km(pois[i]["at"], c["at"]))] for i, _ in c["near"]), key=lambda x: x[1])
     cities.sort(key=lambda c: norm(c["n"]))
@@ -282,7 +285,7 @@ def city_page(c, cities, pois, loca):
     G = {k: loca[k] for k in GRUP if loca.get(k)}; Z = loca.get("cazare") or []
     P = [{**pois[i], "q": i} for i in c["in"]]; N = [({**pois[i], "q": i}, d) for i, d in c["near"]]
     ORD = ["cetati", "muzee", "natura", "biserici", "monumente"]
-    A = sorted(ALTE.get(c["s"], []), key=lambda p: (p["t"] in ("Parc", "Teatru"), ORD.index(p["c"]))) if not P else []
+    A = sorted(ALTE.get(c["s"], []), key=lambda p: (p["t"] in ("Parc", "Teatru"), ORD.index(p["c"])))
     B, ids = f'/orase/{c["s"]}/', set()
     sub = [jud[0].upper() + jud[1:]] + ([de(c["pop"]) + " locuitori"] if c["pop"] else [])
     b = f'<main class="w"><a class="inapoi" href="/"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 4l-7 7 7 7"/></svg>Înapoi la hartă</a><div class="oras"><article class="t" style="--c:{CULOARE[j]}">'
@@ -301,7 +304,7 @@ def city_page(c, cities, pois, loca):
     b += f'<div class="intro"><p>{e(txt)}</p>{src}<dl class="fapte">' + "".join(f"<dt>{a}</dt><dd>{v}</dd>" for a, v in F) + "</dl></div></div>"
     jump = [("#locuri", "De văzut")] * bool(P or A) + [("#localuri", "Mâncare și cafea")] * bool(G) + [("#cazare", "Cazare")] * bool(Z) + [("#pe-harta", "Hartă")] * bool(P or A or N)
     if len(jump) > 1: b += '<nav class="salt" aria-label="Pe pagina asta">' + "".join(f'<a class="b" href="{h}">{t}</a>' for h, t in jump) + "</nav>"
-    b += pe_jos(P or A)
+    b += pe_jos(P + A if len(P) < 4 else P)
     if P:
         cnt = defaultdict(int)
         for p in P: cnt[p["c"]] += 1
@@ -310,7 +313,7 @@ def city_page(c, cities, pois, loca):
             b += '<div class="filtre chips"><button class="b" data-c="" aria-pressed="true">Toate</button>' + "".join(f'<button class="b" data-c="{k}" aria-pressed="false">{v} ({cnt[k]})</button>' for k, v in CATS.items() if cnt[k]) + "</div>"
         b += '<div class="locuri">' + "".join(map(loc, P)) + "</div>" + ('<button class="b p mai" hidden></button>' if len(P) > 12 else "") + "</section>"
     if A:
-        b += f'<section id="locuri"><h2>Ce vizitezi în {e(n)}</h2><ul class="rand">' + "".join(alta(p, n, B) for p in A) + f"</ul>{NOTA_OSM}</section>"
+        b += f'<section id="{"alte" if P else "locuri"}"><h2>{"Alte locuri de văzut" if P else "Ce vizitezi"} în {e(n)}</h2><ul class="rand">' + "".join(alta(p, n, B) for p in A) + f"</ul>{NOTA_OSM}</section>"
     if G:
         b += f'<section id="localuri"><h2>Unde mănânci și ieși în {e(n)}</h2>'
         if len(G) > 1: b += '<div class="filtre taburi chips">' + "".join(f'<button class="b" data-g="{k}" aria-pressed="{"true" if i == 0 else "false"}">{GRUP[k][0]} ({len(v)})</button>' for i, (k, v) in enumerate(G.items())) + "</div>"
@@ -332,8 +335,8 @@ def city_page(c, cities, pois, loca):
     ne = sorted((o for o in cities if o is not c), key=lambda o: km(c["at"], o["at"]))[:6]
     b += '<section><h2>Mergi mai departe</h2><nav class="gr" aria-label="Orașe apropiate">' + "".join(mic(o, f'la {max(round(km(c["at"], o["at"])), 1)} km') for o in ne) + "</nav></section></main>"
     ld = {"@context": "https://schema.org", "@type": "TouristDestination", "name": n, "url": f"{SITE}/orase/{c['s']}/", "geo": {"@type": "GeoCoordinates", "latitude": c["at"][0], "longitude": c["at"][1]},
-          "includesAttraction": [{"@type": "TouristAttraction", "name": p["n"], "geo": {"@type": "GeoCoordinates", "latitude": p["at"][0], "longitude": p["at"][1]}} for p in (P or A)[:20]]}
-    top = ", ".join(p["n"] for p in (P or A)[:3])
+          "includesAttraction": [{"@type": "TouristAttraction", "name": p["n"], "geo": {"@type": "GeoCoordinates", "latitude": p["at"][0], "longitude": p["at"][1]}} for p in (P + A)[:20]]}
+    top = ", ".join(p["n"] for p in (P + A)[:3])
     desc = f"Ghid turistic {n}, {jud}: " + (f"{top} și alte locuri de văzut, plus restaurante, cafenele, baruri și cazare." if top else "locuri de văzut în oraș și în împrejurimi, cu poze și hartă.")
     return page(f"{n}: ce vizitezi, restaurante și cazare | Ghid Oraș", desc, f"/orase/{c['s']}/", b, c["im"], ld)
 
@@ -353,7 +356,7 @@ def harta_date(cities, pois, top):
     jd = {j[0]: i for i, j in enumerate(JUD["judete"])}; C = []
     for c in cities:
         L = LOC.get(c["s"], {}); im = c["im"]
-        C.append([c["n"], *JUD["xy"][c["s"]], jd[c["j"]], [sum(pois[i]["c"] == k for i in c["in"]) + (0 if c["in"] else sum(p["c"] == k for p in ALTE.get(c["s"], []))) for k in CATS], len(L.get("manca") or []), len(L.get("cazare") or []), round((c["pop"] or 0) / 1000), c["s"],
+        C.append([c["n"], *JUD["xy"][c["s"]], jd[c["j"]], [sum(pois[i]["c"] == k for i in c["in"]) + sum(p["c"] == k for p in ALTE.get(c["s"], [])) for k in CATS], len(L.get("manca") or []), len(L.get("cazare") or []), round((c["pop"] or 0) / 1000), c["s"],
                   im["u"] if im else "", pois[c["imsrc"]]["n"] if c["imsrc"] else "", [round(x, 3) for x in c["at"]], cod[c["s"]]])
     (ROOT / "assets" / "harta-date.js").write_text("window.HARTA=" + json.dumps({"j": JUD["judete"], "c": C, "top": [c["s"] for c in top], "pus": PUS}, ensure_ascii=False, separators=(",", ":")) + ";\n")
 
@@ -431,6 +434,12 @@ def main():
     own = scurte(cities, pois); shutil.rmtree(ROOT / "loc", ignore_errors=True)
     for q, c in own.items():
         o = ROOT / LINK[q].strip("/"); o.mkdir(parents=True); (o / "index.html").write_text(scurta(q, pois[q], c))
+    f = ROOT / "ghid" / "linkuri.json"; vechi = json.loads(f.read_text())  # adresele trimise deja de oameni rămân bune
+    for q in own: vechi[LINK[q].split("/")[2]] = q
+    for s, q in vechi.items():
+        o = ROOT / "loc" / s
+        if q in own and not o.exists(): o.mkdir(); (o / "index.html").write_text(scurta(q, pois[q], own[q]))
+    f.write_text(json.dumps(vechi, separators=(",", ":"), indent=0))
     for c in cities:
         o = ROOT / "orase" / c["s"]; o.mkdir(parents=True, exist_ok=True)
         (o / "index.html").write_text(city_page(c, cities, pois, LOC.get(c["s"], {})))
