@@ -19,6 +19,8 @@ SHI = '<svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="curre
 PUS = '<svg class="pus" viewBox="0 0 120 120" fill="none" stroke="#fff" stroke-width="5" role="img" aria-label="Ștampilat"><circle cx="60" cy="60" r="52" fill="rgba(12,26,75,.68)"/><circle cx="60" cy="60" r="41" stroke-width="2.5"/><path d="M42 61l13 13 25-28" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>'
 DATA = ROOT / "ghid" / "ghid.json"
 LOC = json.loads((ROOT / "ghid" / "localuri.json").read_text()) if (ROOT / "ghid" / "localuri.json").exists() else {}
+ALTE = json.loads((ROOT / "ghid" / "alte.json").read_text())  # orașe fără obiective cu poză: listă din OpenStreetMap și Overture
+CENTRU = {"toplita": [46.924, 25.349], "victoria": [45.7295, 24.7012], "rosiori-de-vede": [44.112, 24.9931]}  # centre greșite în Wikidata
 GRUP = {"manca": ("Restaurante", "Unde mănânci"), "cafea": ("Cafenele", "Cafenele și cofetării"), "seara": ("Baruri și cluburi", "Baruri și cluburi")}
 CATS = {"cetati": "Cetăți și palate", "muzee": "Muzee și cultură", "biserici": "Biserici și mănăstiri",
         "natura": "Parcuri și natură", "monumente": "Clădiri și monumente"}
@@ -143,6 +145,9 @@ def prepare():
                        "elev": c.get("elev"), "site": c.get("site"), "wp": c.get("wp"), "t": clean(txt, 620), "im": im, "imsrc": src,
                        "in": ins, "near": near})
     used = {i for c in cities for i in c["in"] + [x for x, _ in c["near"]]}
+    for c in cities:
+        if c["s"] in CENTRU:
+            c["at"] = CENTRU[c["s"]]; c["near"] = sorted(([i, round(km(pois[i]["at"], c["at"]))] for i, _ in c["near"]), key=lambda x: x[1])
     cities.sort(key=lambda c: norm(c["n"]))
     DATA.write_text(json.dumps({"generat": dt.date.today().isoformat(), "orase": cities, "locuri": {q: p for q, p in pois.items() if q in used}}, ensure_ascii=False, separators=(",", ":")))
 
@@ -182,7 +187,7 @@ def page(title, desc, path, body, im=None, ld=None, js=()):
 <body>
 <header class="top"><div class="w"><a class="logo" href="/">Ghid Oraș</a><nav aria-label="Meniu"><a href="/#toate">Orașe</a><a href="https://localevent.ro/">Evenimente</a></nav><a class="col" href="/#colectia"><span><i>Colecția mea: </i><b>0 din 319</b></span></a><button class="tema" aria-label="Schimbă tema luminoasă sau întunecată"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18V3z"/><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/></svg></button></div></header>
 {body}
-<footer><div class="w"><p>Obiectivele vin din <a style="margin:0" href="https://www.wikidata.org/">Wikidata</a>, textele din Wikipedia în română (<a style="margin:0" href="https://creativecommons.org/licenses/by-sa/4.0/deed.ro">CC BY-SA 4.0</a>, scurtate), pozele din Wikimedia Commons, cu autorul și licența sub fiecare, iar localurile și cazările din <a style="margin:0" href="https://overturemaps.org/">Overture Maps</a>. Verifică programul la fața locului sau pe site-ul oficial înainte să pleci.</p>
+<footer><div class="w"><p>Obiectivele vin din <a style="margin:0" href="https://www.wikidata.org/">Wikidata</a>, textele din Wikipedia în română (<a style="margin:0" href="https://creativecommons.org/licenses/by-sa/4.0/deed.ro">CC BY-SA 4.0</a>, scurtate), pozele din Wikimedia Commons, cu autorul și licența sub fiecare, iar localurile și cazările din <a style="margin:0" href="https://overturemaps.org/">Overture Maps</a> și <a style="margin:0" href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>. Verifică programul la fața locului sau pe site-ul oficial înainte să pleci.</p>
 <a href="/#toate">Toate orașele</a><a href="https://localevent.ro/">Evenimente</a><a href="/despre.html">Despre și confidențialitate</a><a href="mailto:contact@localevent.ro">Semnalează o greșeală</a></div></footer>
 <script src="/assets/ghid.js?v={ver("ghid.js")}" defer></script>{"".join(f'<script src="/assets/{f}?v={ver(f)}" defer></script>' for f in js)}
 </body>
@@ -227,6 +232,14 @@ def liste(L, city, base, ids):
     return '<ul class="rand">' + "".join(rand(p, city, base, ids) for p in L) + "</ul>" + more
 
 
+def alta(p, city, base):
+    l = f'<a href="https://www.google.com/maps/dir/?api=1&amp;destination={p["at"][0]},{p["at"][1]}" rel="noopener">Indicații</a>'
+    if p["w"]: l += f'<a href="{e(p["w"])}" rel="noopener nofollow">Site</a>'
+    foto = f'<div class="foto">{img(p["im"], p["n"], "(min-width:900px) 420px,(min-width:640px) 50vw,100vw")}</div>' if p.get("im") else ""
+    return f'<li id="{p["q"]}">{foto}<h4>{e(p["n"])}</h4><p>{e(p["t"])}</p><div class="act">{l}{dist(f"{base}#{p['q']}", f'{p["n"]}, {city}')}</div>{cred(p["im"]) if p.get("im") else ""}</li>'
+
+
+NOTA_OSM = '<p class="cred">Locuri din <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a> (© contribuitorii OpenStreetMap, ODbL) și <a href="https://overturemaps.org/" rel="noopener">Overture Maps</a>. Verifică înainte dacă se poate vizita.</p>'
 NOTA = '<p class="cred">Date din <a href="https://overturemaps.org/" rel="noopener">Overture Maps</a>, decembrie 2026. Ordinea nu e un clasament. Sună înainte să mergi, pentru că programul se poate schimba.</p>'
 
 
@@ -268,6 +281,8 @@ def city_page(c, cities, pois, loca):
     jud = "Capitala României" if n == "București" else f"județul {j}"
     G = {k: loca[k] for k in GRUP if loca.get(k)}; Z = loca.get("cazare") or []
     P = [{**pois[i], "q": i} for i in c["in"]]; N = [({**pois[i], "q": i}, d) for i, d in c["near"]]
+    ORD = ["cetati", "muzee", "natura", "biserici", "monumente"]
+    A = sorted(ALTE.get(c["s"], []), key=lambda p: (p["t"] in ("Parc", "Teatru"), ORD.index(p["c"]))) if not P else []
     B, ids = f'/orase/{c["s"]}/', set()
     sub = [jud[0].upper() + jud[1:]] + ([de(c["pop"]) + " locuitori"] if c["pop"] else [])
     b = f'<main class="w"><a class="inapoi" href="/"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 4l-7 7 7 7"/></svg>Înapoi la hartă</a><div class="oras"><article class="t" style="--c:{CULOARE[j]}">'
@@ -284,9 +299,9 @@ def city_page(c, cities, pois, loca):
     if c["elev"]: F.append(("Altitudine", f'{c["elev"]} m'))
     if c["site"]: F.append(("Site oficial", f'<a href="{e(c["site"])}" rel="noopener">{e(re.sub(r"^https?://(www.)?|/$", "", c["site"]))[:40]}</a>'))
     b += f'<div class="intro"><p>{e(txt)}</p>{src}<dl class="fapte">' + "".join(f"<dt>{a}</dt><dd>{v}</dd>" for a, v in F) + "</dl></div></div>"
-    jump = [("#locuri", "De văzut")] * bool(P) + [("#localuri", "Mâncare și cafea")] * bool(G) + [("#cazare", "Cazare")] * bool(Z) + [("#pe-harta", "Hartă")] * bool(P or N)
+    jump = [("#locuri", "De văzut")] * bool(P or A) + [("#localuri", "Mâncare și cafea")] * bool(G) + [("#cazare", "Cazare")] * bool(Z) + [("#pe-harta", "Hartă")] * bool(P or A or N)
     if len(jump) > 1: b += '<nav class="salt" aria-label="Pe pagina asta">' + "".join(f'<a class="b" href="{h}">{t}</a>' for h, t in jump) + "</nav>"
-    b += pe_jos(P)
+    b += pe_jos(P or A)
     if P:
         cnt = defaultdict(int)
         for p in P: cnt[p["c"]] += 1
@@ -294,6 +309,8 @@ def city_page(c, cities, pois, loca):
         if len(cnt) > 1 and len(P) > 5:
             b += '<div class="filtre chips"><button class="b" data-c="" aria-pressed="true">Toate</button>' + "".join(f'<button class="b" data-c="{k}" aria-pressed="false">{v} ({cnt[k]})</button>' for k, v in CATS.items() if cnt[k]) + "</div>"
         b += '<div class="locuri">' + "".join(map(loc, P)) + "</div>" + ('<button class="b p mai" hidden></button>' if len(P) > 12 else "") + "</section>"
+    if A:
+        b += f'<section id="locuri"><h2>Ce vizitezi în {e(n)}</h2><ul class="rand">' + "".join(alta(p, n, B) for p in A) + f"</ul>{NOTA_OSM}</section>"
     if G:
         b += f'<section id="localuri"><h2>Unde mănânci și ieși în {e(n)}</h2>'
         if len(G) > 1: b += '<div class="filtre taburi chips">' + "".join(f'<button class="b" data-g="{k}" aria-pressed="{"true" if i == 0 else "false"}">{GRUP[k][0]} ({len(v)})</button>' for i, (k, v) in enumerate(G.items())) + "</div>"
@@ -304,8 +321,8 @@ def city_page(c, cities, pois, loca):
         if not loca.get(key):
             alt = min((o for o in cities if len(LOC.get(o["s"], {}).get(key, [])) > 2 and o is not c), key=lambda o: km(c["at"], o["at"]))
             b += f'<section><h2>{what.capitalize()}</h2><p class="sub">Nu am găsit {what} cu date sigure în {e(n)}. Cel mai apropiat oraș cu opțiuni este <a href="/orase/{alt["s"]}/#{anchor}">{e(alt["n"])}</a>, la {max(round(km(c["at"], alt["at"])), 1)} km.</p></section>'
-    if P or N:
-        pts = [[p["n"], *p["at"], p["q"]] for p in P + [x for x, _ in N]]
+    if P or A or N:
+        pts = [[p["n"], *p["at"], p["q"]] for p in P + A + [x for x, _ in N]]
         b += f'<section id="pe-harta"><h2>Obiectivele pe hartă</h2><div id="harta" role="region" aria-label="Harta obiectivelor"></div><script type="application/json" id="puncte">{json.dumps(pts, ensure_ascii=False).replace("</", "<\\/")}</script></section>'
     if N:
         b += f'<section><h2>În împrejurimi</h2><p class="sub">Distanțele sunt în linie dreaptă din centru.</p><div class="locuri">' + "".join(loc(p, f'La {max(d,1)} km. {p["d"]}'.strip()) for p, d in N) + "</div>"
@@ -315,8 +332,8 @@ def city_page(c, cities, pois, loca):
     ne = sorted((o for o in cities if o is not c), key=lambda o: km(c["at"], o["at"]))[:6]
     b += '<section><h2>Mergi mai departe</h2><nav class="gr" aria-label="Orașe apropiate">' + "".join(mic(o, f'la {max(round(km(c["at"], o["at"])), 1)} km') for o in ne) + "</nav></section></main>"
     ld = {"@context": "https://schema.org", "@type": "TouristDestination", "name": n, "url": f"{SITE}/orase/{c['s']}/", "geo": {"@type": "GeoCoordinates", "latitude": c["at"][0], "longitude": c["at"][1]},
-          "includesAttraction": [{"@type": "TouristAttraction", "name": p["n"], "geo": {"@type": "GeoCoordinates", "latitude": p["at"][0], "longitude": p["at"][1]}} for p in P[:20]]}
-    top = ", ".join(p["n"] for p in P[:3])
+          "includesAttraction": [{"@type": "TouristAttraction", "name": p["n"], "geo": {"@type": "GeoCoordinates", "latitude": p["at"][0], "longitude": p["at"][1]}} for p in (P or A)[:20]]}
+    top = ", ".join(p["n"] for p in (P or A)[:3])
     desc = f"Ghid turistic {n}, {jud}: " + (f"{top} și alte locuri de văzut, plus restaurante, cafenele, baruri și cazare." if top else "locuri de văzut în oraș și în împrejurimi, cu poze și hartă.")
     return page(f"{n}: ce vizitezi, restaurante și cazare | Ghid Oraș", desc, f"/orase/{c['s']}/", b, c["im"], ld)
 
@@ -336,7 +353,7 @@ def harta_date(cities, pois, top):
     jd = {j[0]: i for i, j in enumerate(JUD["judete"])}; C = []
     for c in cities:
         L = LOC.get(c["s"], {}); im = c["im"]
-        C.append([c["n"], *JUD["xy"][c["s"]], jd[c["j"]], [sum(pois[i]["c"] == k for i in c["in"]) for k in CATS], len(L.get("manca") or []), len(L.get("cazare") or []), round((c["pop"] or 0) / 1000), c["s"],
+        C.append([c["n"], *JUD["xy"][c["s"]], jd[c["j"]], [sum(pois[i]["c"] == k for i in c["in"]) + (0 if c["in"] else sum(p["c"] == k for p in ALTE.get(c["s"], []))) for k in CATS], len(L.get("manca") or []), len(L.get("cazare") or []), round((c["pop"] or 0) / 1000), c["s"],
                   im["u"] if im else "", pois[c["imsrc"]]["n"] if c["imsrc"] else "", [round(x, 3) for x in c["at"]], cod[c["s"]]])
     (ROOT / "assets" / "harta-date.js").write_text("window.HARTA=" + json.dumps({"j": JUD["judete"], "c": C, "top": [c["s"] for c in top], "pus": PUS}, ensure_ascii=False, separators=(",", ":")) + ";\n")
 
@@ -355,7 +372,7 @@ def home(cities, pois, nl):
 <article class="fisa t"><div class="ph"><img alt="">{PUS}</div><h2></h2><p class="l1" style="font-weight:600"></p><p class="l2" style="margin-top:2px"></p><div class="sir"><button type="button" class="st">Am fost aici</button><a class="b p" href="/#toate">Vezi ghidul</a></div>{dist("/", "Ghid Oraș")}</article>
 <div class="prog"><div><span class="n"></span><span class="nj"></span></div><p><i></i></p></div></div>
 <section id="colectia"><div class="cap"><div><h2>Colecția mea</h2><p class="sub h"></p></div><div class="salv" hidden><button type="button" class="b p" id="link">{SHI}Salvează sau trimite colecția</button></div></div><div class="gr"></div></section>
-<section><h2>Orașe cu cele mai multe de văzut</h2><p class="sub">{de(len(pois))} locuri de văzut și {de(nl)} restaurante, cafenele, baruri și cazări în {len(cities)} orașe.</p><div class="gr">'''
+<section><h2>Orașe cu cele mai multe de văzut</h2><p class="sub">{de(len(pois) + sum(map(len, ALTE.values())))} locuri de văzut și {de(nl)} restaurante, cafenele, baruri și cazări în {len(cities)} orașe.</p><div class="gr">'''
     b += "".join(mic(c, locuri(len(c["in"])), False) for c in top)
     b += '</div><p class="cred">Autorul și licența fiecărei poze sunt pe pagina orașului.</p></section><section id="toate"><h2>Toate orașele, pe județe</h2><div class="judete">'
     by = defaultdict(list)
@@ -398,7 +415,8 @@ ABOUT = """<main class="w"><section style="max-width:68ch"><h1>Despre Ghid Oraș
 <p>Lista de locuri și coordonatele vin din Wikidata (CC0). Textele sunt introduceri scurtate din Wikipedia în limba română, sub licența CC BY-SA 4.0. Fotografiile vin din Wikimedia Commons, iar autorul și licența sunt sub fiecare.</p>
 <p>Restaurantele, cafenelele, barurile și cazările vin din <a href="https://overturemaps.org/">Overture Maps</a> (Meta, Microsoft, Foursquare și AllThePlaces, licențe CDLA Permissive 2.0, Apache 2.0 și CC0). Am scos localurile marcate ca închise și intrările nesigure. Ordinea nu e un clasament și nimeni nu plătește ca să apară.</p>
 <p>Ai un local și vrei să corectezi sau să scoți datele lui? Scrie-ne la adresa de mai jos.</p>
-<p>Un obiectiv apare numai dacă are coordonate și o fotografie liberă, așa că unele obiective lipsesc, mai ales în orașele mici. Programul și prețurile nu sunt în ghid; verifică-le înainte să pleci.</p>
+<p>În orașele mici, unde Wikidata nu are obiective cu fotografie liberă, locurile vin din <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> (© contribuitorii OpenStreetMap, licența ODbL) și Overture Maps. Lista lor e în fișierul public <a href="https://github.com/garconai93/ghidoras.ro/blob/main/ghid/alte.json">alte.json</a>, tot sub ODbL.</p>
+<p>Unele obiective pot lipsi. Programul și prețurile nu sunt în ghid; verifică-le înainte să pleci.</p>
 <h2>Confidențialitate</h2>
 <p>Site-ul nu are conturi, cookie-uri sau reclame. Tema aleasă și orașele bifate cu „Am fost aici” se păstrează doar în browserul tău. Dacă îți faci un link al colecției, orașele sunt scrise chiar în link, iar oricine îl are le poate vedea. Dacă apeși „Găsește orașul cel mai apropiat de mine”, locația se folosește doar pe dispozitivul tău.</p>
 <p>Butonul „Distribuie” deschide meniul telefonului sau un link către WhatsApp, Facebook ori e-mail. Nu încărcăm nimic de la ele până nu apeși.</p>
@@ -418,7 +436,7 @@ def main():
         (o / "index.html").write_text(city_page(c, cities, pois, LOC.get(c["s"], {})))
     (ROOT / "index.html").write_text(home(cities, pois, sum(len(v) for x in LOC.values() for v in x.values())))
     urls = ["/", "/despre.html"] + [f"/orase/{c['s']}/" for c in cities]
-    (ROOT / "despre.html").write_text(page("Despre Ghid Oraș", "De unde vin locurile, textele și pozele din Ghid Oraș și ce date se încarcă din alte părți.", "/despre.html", ABOUT.format(n=len(cities), p=f"{len(pois):,}".replace(",", "."))))
+    (ROOT / "despre.html").write_text(page("Despre Ghid Oraș", "De unde vin locurile, textele și pozele din Ghid Oraș și ce date se încarcă din alte părți.", "/despre.html", ABOUT.format(n=len(cities), p=f"{len(pois) + sum(map(len, ALTE.values())):,}".replace(",", "."))))
     (ROOT / "404.html").write_text(page("Pagina nu există | Ghid Oraș", "Pagina nu există.", "/404.html", '<main class="w"><section><h1>Pagina nu există</h1><p class="sub">Caută orașul în <a href="https://ghidoras.ro/">lista tuturor orașelor</a>.</p></section></main>'))
     (ROOT / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + "".join(f"<url><loc>{SITE}{u}</loc></url>\n" for u in urls) + "</urlset>\n")
     (ROOT / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {SITE}/sitemap.xml\n")
