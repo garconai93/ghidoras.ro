@@ -39,11 +39,17 @@ if(q){
 }
 
 // filtre + „arată toate"
-var L=all('#locuri .loc'),mai=$('.mai'),cat='',LIM=12,open=false;
+var L=all('#locuri .loc'),mai=$('#locuri .mai'),cat='',LIM=12,open=false;
 function show(){var n=0;L.forEach(function(x){var ok=!cat||x.dataset.c===cat;if(ok)n++;x.hidden=!ok||(!open&&n>LIM)});if(mai){mai.hidden=open||n<=LIM;mai.textContent='Arată toate cele '+n+' de locuri'}}
-all('.filtre button').forEach(function(b){b.onclick=function(){cat=b.dataset.c;open=false;all('.filtre button').forEach(function(x){x.setAttribute('aria-pressed',x===b)});show()}});
+all('#locuri .filtre button').forEach(function(b){b.onclick=function(){cat=b.dataset.c;open=false;all('#locuri .filtre button').forEach(function(x){x.setAttribute('aria-pressed',x===b)});show()}});
 if(mai)mai.onclick=function(){open=true;show()};
 if(L.length)show();
+
+// liste de localuri: primele 8, apoi toate
+all('.mai[data-lista]').forEach(function(b){var li=[].slice.call(b.previousElementSibling.children);li.forEach(function(x,i){x.hidden=i>7});b.onclick=function(){li.forEach(function(x){x.hidden=false});b.remove();li[8].querySelector('a').focus({preventScroll:true})}});
+var tb=all('.taburi button'),gr=all('.grup');
+function tab(g){gr.forEach(function(x){x.hidden=x.dataset.g!==g});tb.forEach(function(x){x.setAttribute('aria-pressed',x.dataset.g===g)})}
+if(tb.length){tb.forEach(function(b){b.onclick=function(){tab(b.dataset.g)}});tab(tb[0].dataset.g)}
 
 // harta se încarcă abia când ajungi la ea
 var h=$('#harta');

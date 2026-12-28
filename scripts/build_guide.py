@@ -13,6 +13,8 @@ SITE = "https://ghidoras.ro"
 # versiune în adresă, ca browserul și Cloudflare să nu țină fișiere vechi
 V = {f: hashlib.sha1((ROOT / "assets" / f).read_bytes()).hexdigest()[:8] for f in ("ghid.css", "ghid.js")}
 DATA = ROOT / "ghid" / "ghid.json"
+LOC = json.loads((ROOT / "ghid" / "localuri.json").read_text()) if (ROOT / "ghid" / "localuri.json").exists() else {}
+GRUP = {"manca": ("Restaurante", "Unde mănânci"), "cafea": ("Cafenele", "Cafenele și cofetării"), "seara": ("Baruri și cluburi", "Baruri și cluburi")}
 CATS = {"cetati": "Cetăți și palate", "muzee": "Muzee și cultură", "biserici": "Biserici și mănăstiri",
         "natura": "Parcuri și natură", "monumente": "Clădiri și monumente"}
 e = lambda s: html.escape(str(s), quote=True)
@@ -159,7 +161,7 @@ def page(title, desc, path, body, im=None, ld=None):
 <body>
 <header class="top"><div class="w"><a class="logo" href="/">Ghid Oraș</a><a href="/#toate">Orașe</a><a href="https://localevent.ro/">Evenimente</a><button class="tema" aria-label="Schimbă tema luminoasă sau întunecată"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18V3z"/><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/></svg></button></div></header>
 {body}
-<footer><div class="w"><p>Obiectivele vin din <a style="margin:0" href="https://www.wikidata.org/">Wikidata</a>, textele din Wikipedia în română (<a style="margin:0" href="https://creativecommons.org/licenses/by-sa/4.0/deed.ro">CC BY-SA 4.0</a>, scurtate), iar pozele din Wikimedia Commons, cu autorul și licența sub fiecare. Verifică programul la fața locului sau pe site-ul oficial înainte să pleci.</p>
+<footer><div class="w"><p>Obiectivele vin din <a style="margin:0" href="https://www.wikidata.org/">Wikidata</a>, textele din Wikipedia în română (<a style="margin:0" href="https://creativecommons.org/licenses/by-sa/4.0/deed.ro">CC BY-SA 4.0</a>, scurtate), pozele din Wikimedia Commons, cu autorul și licența sub fiecare, iar localurile și cazările din <a style="margin:0" href="https://overturemaps.org/">Overture Maps</a>. Verifică programul la fața locului sau pe site-ul oficial înainte să pleci.</p>
 <a href="/despre.html">Despre și confidențialitate</a><a href="mailto:contact@localevent.ro">Semnalează o greșeală</a></div></footer>
 <script src="/assets/ghid.js?v={V["ghid.js"]}" defer></script>
 </body>
@@ -181,9 +183,32 @@ def loc(p, extra=""):
             f'<h3>{e(name)}</h3>{f'<p class="tip">{e(tip)}</p>' if tip else ""}{txt}<div class="act">{links}</div>{cred(p["im"])}</article>')
 
 
-def city_page(c, cities, pois):
+AGREG = {"booking.com": "Booking", "airbnb.": "Airbnb", "tripadvisor.": "Tripadvisor", "turistinfo.ro": "TuristInfo", "travelminit": "Travelminit", "lapensiuni.ro": "LaPensiuni", "meniudigital.ro": "Meniu", "smart-menu.ro": "Meniu", "menubox.ro": "Meniu", "ialoc.ro": "Rezervă"}
+
+
+def rand(p, city):
+    q = urllib.parse.quote(", ".join(x for x in (p["n"], p["a"], city) if x))
+    l = f'<a href="https://www.google.com/maps/search/?api=1&amp;query={q}" rel="noopener nofollow">Hartă și recenzii</a>'
+    if p["p"]: l += f'<a href="tel:{p["p"]}">Sună</a>'
+    host = urllib.parse.urlsplit(p["w"]).netloc
+    if p["w"]: l += f'<a href="{e(p["w"])}" rel="noopener nofollow">{next((v for k, v in AGREG.items() if k in host), "Site")}</a>'
+    elif p["f"]: l += f'<a href="{e(p["f"])}" rel="noopener nofollow">Facebook</a>'
+    return f'<li><h4>{e(p["n"])}</h4><p>{e(p["t"])}{", " + e(p["a"]) if p["a"] else ""}</p><div class="act">{l}</div></li>'
+
+
+def liste(L, city):
+    n = len(L)
+    more = f'<button class="mai" data-lista>Arată toate ({n})</button>' if n > 8 else ""
+    return '<ul class="rand">' + "".join(rand(p, city) for p in L) + "</ul>" + more
+
+
+NOTA = '<p class="cred">Date din <a href="https://overturemaps.org/" rel="noopener">Overture Maps</a>, decembrie 2026. Ordinea nu e un clasament. Sună înainte să mergi, pentru că programul se poate schimba.</p>'
+
+
+def city_page(c, cities, pois, loca):
     n, j = c["n"], c["j"]
     jud = "Capitala României" if n == "București" else f"județul {j}"
+    G = {k: loca[k] for k in GRUP if loca.get(k)}; Z = loca.get("cazare") or []
     P = [{**pois[i], "q": i} for i in c["in"]]; N = [({**pois[i], "q": i}, d) for i, d in c["near"]]
     b = ""
     if c["im"]:
@@ -199,6 +224,8 @@ def city_page(c, cities, pois):
     if c["elev"]: F.append(("Altitudine", f'{c["elev"]} m'))
     if c["site"]: F.append(("Site oficial", f'<a href="{e(c["site"])}" rel="noopener">{e(re.sub(r"^https?://(www.)?|/$", "", c["site"]))[:40]}</a>'))
     b += f'<div class="intro"><div><p>{e(txt)}</p>{src}</div><dl class="fapte">' + "".join(f"<dt>{a}</dt><dd>{v}</dd>" for a, v in F) + "</dl></div>"
+    jump = [("#locuri", "De văzut")] * bool(P) + [("#localuri", "Mâncare și cafea")] * bool(G) + [("#cazare", "Cazare")] * bool(Z) + [("#pe-harta", "Hartă")] * bool(P or N)
+    if len(jump) > 1: b += '<nav class="salt" aria-label="Pe pagina asta">' + "".join(f'<a href="{h}">{t}</a>' for h, t in jump) + "</nav>"
     if P:
         cnt = defaultdict(int)
         for p in P: cnt[p["c"]] += 1
@@ -206,9 +233,19 @@ def city_page(c, cities, pois):
         if len(cnt) > 1 and len(P) > 5:
             b += '<div class="filtre"><button data-c="" aria-pressed="true">Toate</button>' + "".join(f'<button data-c="{k}" aria-pressed="false">{v} ({cnt[k]})</button>' for k, v in CATS.items() if cnt[k]) + "</div>"
         b += '<div class="locuri">' + "".join(map(loc, P)) + "</div>" + ('<button class="mai" hidden></button>' if len(P) > 12 else "") + "</section>"
+    if G:
+        b += f'<section id="localuri"><h2>Unde mănânci și ieși în {e(n)}</h2>'
+        if len(G) > 1: b += '<div class="filtre taburi">' + "".join(f'<button data-g="{k}" aria-pressed="{"true" if i == 0 else "false"}">{GRUP[k][0]} ({len(v)})</button>' for i, (k, v) in enumerate(G.items())) + "</div>"
+        b += "".join(f'<div class="grup" data-g="{k}"><h3>{GRUP[k][1]}</h3>{liste(v, n)}</div>' for k, v in G.items()) + NOTA + "</section>"
+    if Z:
+        b += f'<section id="cazare"><h2>Cazare în {e(n)}</h2>{liste(Z, n)}{NOTA}</section>'
+    for key, anchor, what in (("manca", "localuri", "restaurante"), ("cazare", "cazare", "cazare")):
+        if not loca.get(key):
+            alt = min((o for o in cities if len(LOC.get(o["s"], {}).get(key, [])) > 2 and o is not c), key=lambda o: km(c["at"], o["at"]))
+            b += f'<section><h2>{what.capitalize()}</h2><p class="sub">Nu am găsit {what} cu date sigure în {e(n)}. Cel mai apropiat oraș cu opțiuni este <a href="/orase/{alt["s"]}/#{anchor}">{e(alt["n"])}</a>, la {max(round(km(c["at"], alt["at"])), 1)} km.</p></section>'
     if P or N:
         pts = [[p["n"], *p["at"], p["q"]] for p in P + [x for x, _ in N]]
-        b += f'<section><h2>Pe hartă</h2><div id="harta" role="region" aria-label="Harta obiectivelor"></div><script type="application/json" id="puncte">{json.dumps(pts, ensure_ascii=False).replace("</", "<\\/")}</script></section>'
+        b += f'<section id="pe-harta"><h2>Obiectivele pe hartă</h2><div id="harta" role="region" aria-label="Harta obiectivelor"></div><script type="application/json" id="puncte">{json.dumps(pts, ensure_ascii=False).replace("</", "<\\/")}</script></section>'
     if N:
         b += f'<section><h2>În împrejurimi</h2><p class="sub">Distanțele sunt în linie dreaptă din centru.</p><div class="locuri">' + "".join(loc(p, f'La {max(d,1)} km. {p["d"]}'.strip()) for p, d in N) + "</div></section>"
     ne = sorted(((km(c["at"], o["at"]), o["s"], o["n"]) for o in cities if o is not c))[:5]
@@ -216,11 +253,11 @@ def city_page(c, cities, pois):
     ld = {"@context": "https://schema.org", "@type": "TouristDestination", "name": n, "url": f"{SITE}/orase/{c['s']}/", "geo": {"@type": "GeoCoordinates", "latitude": c["at"][0], "longitude": c["at"][1]},
           "includesAttraction": [{"@type": "TouristAttraction", "name": p["n"], "geo": {"@type": "GeoCoordinates", "latitude": p["at"][0], "longitude": p["at"][1]}} for p in P[:20]]}
     top = ", ".join(p["n"] for p in P[:3])
-    desc = f"Ghid turistic {n}, {jud}: " + (f"{top} și alte locuri de văzut, cu poze reale și hartă." if top else "locuri de văzut în oraș și în împrejurimi, cu poze și hartă.")
-    return page(f"{n}: ce vizitezi, cu poze și hartă | Ghid Oraș", desc, f"/orase/{c['s']}/", b, c["im"], ld)
+    desc = f"Ghid turistic {n}, {jud}: " + (f"{top} și alte alte locuri de văzut, plus restaurante, cafenele, baruri și cazare." if top else "locuri de văzut în oraș și în împrejurimi, cu poze și hartă.")
+    return page(f"{n}: ce vizitezi, restaurante și cazare | Ghid Oraș", desc, f"/orase/{c['s']}/", b, c["im"], ld)
 
 
-def home(cities, pois):
+def home(cities, pois, nl):
     score = lambda c: sum(pois[i]["k"] for i in c["in"])
     X = lambda lon: round((lon - 20.1) * 100); Y = lambda lat: round((48.35 - lat) * 142)
     rank = sorted(cities, key=lambda c: -(c["pop"] or 0))
@@ -229,7 +266,7 @@ def home(cities, pois):
     lab = "".join(f'<text x="{X(c["at"][1])+(-16 if c["n"] in ("Constanța","Tulcea") else 16)}" y="{Y(c["at"][0])+6}"{" text-anchor=\'end\'" if c["n"] in ("Constanța","Tulcea") else ""}>{e(c["n"])}</text>' for c in cities if c["n"] in big)
     lst = [[c["n"], c["s"], c["j"] if c["j"] != c["n"] else ("județul " + c["j"] if c["n"] != "București" else "Capitala"), *c["at"], c["pop"] or 0] for c in cities]
     pop = sorted((c for c in cities if c["im"] and not c["imsrc"]), key=lambda c: -score(c))[:24]
-    b = f'''<main class="w"><div class="start"><div><h1>Ghidul celor {len(cities)} de orașe din România</h1><p class="sub" style="font-size:19px">{len(pois):,} de cetăți, muzee, biserici, parcuri și clădiri, cu poze reale și indicații.</p>
+    b = f'''<main class="w"><div class="start"><div><h1>Ghidul celor {len(cities)} de orașe din România</h1><p class="sub" style="font-size:19px">{len(pois):,} de cetăți, muzee, biserici, parcuri și clădiri, cu poze reale. Plus {f"{nl:,}".replace(",", ".")} restaurante, cafenele, baruri și cazări.</p>
 <div class="cauta"><label for="q" style="position:absolute;clip-path:inset(50%)">Caută un oraș sau un județ</label><input id="q" type="search" placeholder="Caută un oraș sau un județ" autocomplete="off"><div class="rez"></div></div><button class="geo">Găsește orașul cel mai apropiat de mine</button></div>
 <div class="harta-ro"><svg viewBox="0 0 985 690" role="img" aria-label="Harta orașelor din România">{dots}{lab}</svg><p class="ales">Atinge un punct de pe hartă.</p></div></div>
 <section><h2>Orașe cu cele mai multe de văzut</h2><div class="orase">'''.replace(f"{len(pois):,}", f"{len(pois):,}".replace(",", "."))
@@ -248,7 +285,9 @@ ABOUT = """<main class="w"><section style="max-width:68ch"><h1>Despre Ghid Oraș
 <p>Ghid Oraș adună {p} de locuri de văzut din cele {n} de orașe ale României: cetăți, muzee, biserici, parcuri și clădiri.</p>
 <h2>De unde vin informațiile</h2>
 <p>Lista de locuri și coordonatele vin din Wikidata (CC0). Textele sunt introduceri scurtate din Wikipedia în limba română, sub licența CC BY-SA 4.0. Fotografiile vin din Wikimedia Commons, iar autorul și licența sunt sub fiecare.</p>
-<p>Un loc apare numai dacă are coordonate și o fotografie liberă, așa că unele obiective lipsesc, mai ales în orașele mici. Programul și prețurile nu sunt în ghid; verifică-le înainte să pleci.</p>
+<p>Restaurantele, cafenelele, barurile și cazările vin din <a href="https://overturemaps.org/">Overture Maps</a> (Meta, Microsoft, Foursquare și AllThePlaces, licențe CDLA Permissive 2.0, Apache 2.0 și CC0). Am scos localurile marcate ca închise și intrările nesigure. Ordinea nu e un clasament și nimeni nu plătește ca să apară.</p>
+<p>Ai un local și vrei să corectezi sau să scoți datele lui? Scrie-ne la adresa de mai jos.</p>
+<p>Un obiectiv apare numai dacă are coordonate și o fotografie liberă, așa că unele obiective lipsesc, mai ales în orașele mici. Programul și prețurile nu sunt în ghid; verifică-le înainte să pleci.</p>
 <h2>Confidențialitate</h2>
 <p>Site-ul nu are conturi, cookie-uri sau reclame. Tema aleasă, luminoasă sau întunecată, se păstrează doar în browserul tău. Dacă apeși „Găsește orașul cel mai apropiat de mine”, locația se folosește doar pe dispozitivul tău.</p>
 <p>Pozele se încarcă de la Wikimedia, iar harta de la OpenStreetMap. Site-ul este găzduit pe GitHub Pages, cu trafic prin Cloudflare. Aceste servicii primesc date tehnice obișnuite, precum adresa IP.</p>
@@ -261,8 +300,8 @@ def main():
     assert len({c["s"] for c in cities}) == len(cities), "adrese duplicate"
     for c in cities:
         o = ROOT / "orase" / c["s"]; o.mkdir(parents=True, exist_ok=True)
-        (o / "index.html").write_text(city_page(c, cities, pois))
-    (ROOT / "index.html").write_text(home(cities, pois))
+        (o / "index.html").write_text(city_page(c, cities, pois, LOC.get(c["s"], {})))
+    (ROOT / "index.html").write_text(home(cities, pois, sum(len(v) for x in LOC.values() for v in x.values())))
     urls = ["/", "/despre.html"] + [f"/orase/{c['s']}/" for c in cities]
     (ROOT / "despre.html").write_text(page("Despre Ghid Oraș", "De unde vin locurile, textele și pozele din Ghid Oraș și ce date se încarcă din alte părți.", "/despre.html", ABOUT.format(n=len(cities), p=f"{len(pois):,}".replace(",", "."))))
     (ROOT / "404.html").write_text(page("Pagina nu există | Ghid Oraș", "Pagina nu există.", "/404.html", '<main class="w"><section><h1>Pagina nu există</h1><p class="sub">Caută orașul în <a href="https://ghidoras.ro/">lista tuturor orașelor</a>.</p></section></main>'))
