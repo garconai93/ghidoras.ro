@@ -126,6 +126,8 @@ def prepare():
             if o and cnt[o] >= 2: continue
             cnt[o] += 1; names.add(norm(pois[x]["n"])); near.append([x, k])
         near = sorted(near[:9], key=lambda x: x[1])  # cele mai apropiate primele
+        if src and src not in ins and near:  # fără poză proprie: cel mai apropiat loc care nu e în alt oraș
+            src = next((x for x, _ in near if not owner.get(x)), near[0][0]); im = pois[src]["im"]
         cities.append({"n": c["name"], "s": s, "k": c["kind"], "j": c["county"], "at": [round(x, 5) for x in c["at"]], "pop": c.get("pop"), "popy": c.get("popy"),
                        "elev": c.get("elev"), "site": c.get("site"), "wp": c.get("wp"), "t": clean(txt, 620), "im": im, "imsrc": src,
                        "in": ins, "near": near})
