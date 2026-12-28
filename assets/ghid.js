@@ -49,8 +49,8 @@ if(L.length)show();
 var h=$('#harta');
 if(h){
   var go=function(){
-    var c=d.createElement('link');c.rel='stylesheet';c.href=BASE+'assets/leaflet/leaflet.css';d.head.appendChild(c);
-    var s=d.createElement('script');s.src=BASE+'assets/leaflet/leaflet.js';s.onload=function(){
+    var c=d.createElement('link');c.rel='stylesheet';c.href=BASE+'assets/leaflet/leaflet.css?v=1';d.head.appendChild(c);
+    var s=d.createElement('script');s.src=BASE+'assets/leaflet/leaflet.js?v=1';s.onload=function(){
       var P=JSON.parse($('#puncte').textContent),m=L_.map(h,{scrollWheelZoom:false});
       L_.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(m);
       var g=P.map(function(p){var a=d.createElement('a');a.href='#'+p[3];a.textContent=p[0];a.onclick=function(){cat='';open=true;show()};

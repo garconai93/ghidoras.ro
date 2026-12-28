@@ -4,12 +4,14 @@
     python scripts/build_guide.py            # paginile
     python scripts/build_guide.py --prepare  # întâi reface ghid/ghid.json din .guide-cache/all.json
 """
-import datetime as dt, html, json, math, re, sys, unicodedata, urllib.parse
+import datetime as dt, hashlib, html, json, math, re, sys, unicodedata, urllib.parse
 from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SITE = "https://ghidoras.ro"
+# versiune în adresă, ca browserul și Cloudflare să nu țină fișiere vechi
+V = {f: hashlib.sha1((ROOT / "assets" / f).read_bytes()).hexdigest()[:8] for f in ("ghid.css", "ghid.js")}
 DATA = ROOT / "ghid" / "ghid.json"
 CATS = {"cetati": "Cetăți și palate", "muzee": "Muzee și cultură", "biserici": "Biserici și mănăstiri",
         "natura": "Parcuri și natură", "monumente": "Clădiri și monumente"}
@@ -80,7 +82,7 @@ def photo(ph, files):
         if not p or p["mime"] != "image/jpeg" or p["w"] < 640 or p["h"] < 400 or BADCAT.search(p["cats"]) or not p["lic"]: continue
         if not .45 < p["w"] / p["h"] < 4: continue
         if re.search(r"harta|stema|coat of arms|\bmap\b|josephin|plan ", f, re.I): continue
-        by = re.sub(r"\s+", " ", p["by"])[:80] or "autor nemenționat"
+        by = re.sub(r"^No machine-readable author provided\. (.+?) assumed.*", r"\1", re.sub(r"\s+", " ", p["by"]))[:80] or "autor nemenționat"
         return {"u": (p["thumb"] or p["url"]).split("?")[0], "p": p["page"], "by": by, "l": p["lic"], "lu": p["licurl"], "w": p["w"], "h": p["h"]}
 
 
@@ -152,14 +154,14 @@ def page(title, desc, path, body, im=None, ld=None):
 <meta property="og:title" content="{e(title)}"><meta property="og:description" content="{e(desc)}"><meta property="og:url" content="{SITE}{path}"><meta property="og:locale" content="ro_RO">{og}
 <link rel="icon" href="/assets/icon.svg">
 <script>try{{var t=localStorage.getItem('ghidoras_theme');if(t)document.documentElement.dataset.theme=t;else if(matchMedia('(prefers-color-scheme:dark)').matches)document.documentElement.dataset.theme='dark'}}catch(x){{}}</script>
-<link rel="stylesheet" href="/assets/ghid.css">{ldj}
+<link rel="stylesheet" href="/assets/ghid.css?v={V["ghid.css"]}">{ldj}
 </head>
 <body>
 <header class="top"><div class="w"><a class="logo" href="/">Ghid Oraș</a><a href="/#toate">Orașe</a><a href="https://localevent.ro/">Evenimente</a><button class="tema" aria-label="Schimbă tema luminoasă sau întunecată"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18V3z"/><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/></svg></button></div></header>
 {body}
 <footer><div class="w"><p>Obiectivele vin din <a style="margin:0" href="https://www.wikidata.org/">Wikidata</a>, textele din Wikipedia în română (<a style="margin:0" href="https://creativecommons.org/licenses/by-sa/4.0/deed.ro">CC BY-SA 4.0</a>, scurtate), iar pozele din Wikimedia Commons, cu autorul și licența sub fiecare. Verifică programul la fața locului sau pe site-ul oficial înainte să pleci.</p>
 <a href="/despre.html">Despre și confidențialitate</a><a href="mailto:contact@localevent.ro">Semnalează o greșeală</a></div></footer>
-<script src="/assets/ghid.js" defer></script>
+<script src="/assets/ghid.js?v={V["ghid.js"]}" defer></script>
 </body>
 </html>
 '''
