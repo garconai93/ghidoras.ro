@@ -8,35 +8,39 @@ function again(i){var n=+(i.dataset.r||0);if(n>1){i.style.visibility='hidden';re
 d.addEventListener('error',function(e){if(e.target.tagName==='IMG')again(e.target)},true);
 all('img').forEach(function(i){if(i.complete&&i.currentSrc&&!i.naturalWidth)again(i)});
 
-// căutare
-var q=$('#q');
-if(q){
-  var O=JSON.parse($('#orase').textContent),rez=$('.rez');
-  function row(o,extra){var a=d.createElement('a'),s=d.createElement('span');a.href=BASE+'orase/'+o[1]+'/';a.textContent=o[0];s.textContent=extra||o[2];a.appendChild(s);return a}
-  q.oninput=function(){
-    var v=norm(q.value.trim());rez.textContent='';if(!v)return;
-    var m=O.filter(function(o){return norm(o[0]).indexOf(v)>=0||norm(o[2]).indexOf(v)===0});
-    m.sort(function(a,b){return (norm(b[0]).indexOf(v)===0)-(norm(a[0]).indexOf(v)===0)||b[5]-a[5]});
-    m.slice(0,8).forEach(function(o){rez.appendChild(row(o))});
-    if(!m.length){var p=d.createElement('p');p.textContent='Niciun oraș cu numele ăsta. Satele și comunele nu sunt încă în ghid.';rez.appendChild(p)}
-  };
-  q.onkeydown=function(e){if(e.key==='Enter'){var a=rez.querySelector('a');if(a)location.href=a.href}if(e.key==='Escape'){q.value='';rez.textContent=''}};
-  $('.geo').onclick=function(){var b=this;if(!navigator.geolocation){b.textContent='Browserul nu oferă locația. Caută orașul după nume.';return}
-    b.textContent='Caut orașul cel mai apropiat';
-    navigator.geolocation.getCurrentPosition(function(p){
-      var la=p.coords.latitude,lo=p.coords.longitude,k=Math.cos(la*Math.PI/180);
-      var o=O.slice().sort(function(a,b){return Math.hypot(a[3]-la,(a[4]-lo)*k)-Math.hypot(b[3]-la,(b[4]-lo)*k)})[0];
-      location.href=BASE+'orase/'+o[1]+'/';
-    },function(){b.textContent='Nu am primit acces la locație. Caută orașul după nume.'},{timeout:10000})};
-  var svg=$('.harta-ro svg'),ales=$('.ales');
-  // pe telefon punctele sunt mici: alegem orașul cel mai apropiat de atingere
-  svg.addEventListener('click',function(e){
-    var r=svg.getBoundingClientRect(),best,bd=1e9;
-    all('.harta-ro circle').forEach(function(c){var b=c.getBoundingClientRect(),x=Math.hypot(b.left+b.width/2-e.clientX,b.top+b.height/2-e.clientY);c.classList.remove('on');if(x<bd){bd=x;best=c}});
-    if(bd>r.width*.06)return;best.classList.add('on');
-    var o=O[+best.dataset.i];ales.textContent='';var a=d.createElement('a');a.href=BASE+'orase/'+o[1]+'/';a.textContent='Deschide ghidul: '+o[0]+', '+o[2];ales.appendChild(a);
-  });
-}
+// colecția: orașele în care ai fost, ținute doar în browserul ăsta
+var K='ghidoras_colectie',NR=319;
+function get(){try{return JSON.parse(localStorage.getItem(K)||'[]')}catch(e){return []}}
+function set(a){try{localStorage.setItem(K,JSON.stringify(a));return true}catch(e){toast('Browserul nu lasă site-ul să salveze. Folosește linkul colecției.');return false}}
+function has(s){return get().indexOf(s)>=0}
+function flip(s){var a=get(),i=a.indexOf(s);if(i<0)a.push(s);else a.splice(i,1);set(a);num();return i<0}
+function num(){var n=get().length;all('.col b').forEach(function(x){x.textContent=n+' din '+NR})}
+window.addEventListener('storage',function(e){if(e.key===K)num()});
+function toast(m){var o=$('.toast');if(o)o.remove();o=d.createElement('div');o.className='toast';o.setAttribute('role','status');o.textContent=m;d.body.appendChild(o);setTimeout(function(){o.remove()},3500)}
+
+// distribuire: meniul telefonului sau fereastra noastră
+function copy(u,box){
+  function no(){var i=box.querySelector('input');i.hidden=false;i.value=u;i.focus();i.select();toast('Copiază linkul din căsuță')}
+  if(navigator.clipboard)navigator.clipboard.writeText(u).then(function(){box.close();toast('Link copiat')},no);else no()}
+function share(u,t,sub){
+  if(navigator.share&&matchMedia('(pointer:coarse)').matches){navigator.share({title:t,text:t,url:u}).catch(function(e){if(e.name!=='AbortError')sheet(u,t,sub)});return}
+  sheet(u,t,sub)}
+function sheet(u,t,sub){
+  var g=$('#dist');if(g)g.remove();g=d.createElement('dialog');g.id='dist';g.setAttribute('aria-labelledby','dist-t');
+  g.innerHTML='<h2 id="dist-t"></h2><p></p><input hidden readonly aria-label="Linkul de distribuit"><div class="sir"><button class="b p">Copiază linkul</button><a class="b" target="_blank" rel="noopener">WhatsApp</a><a class="b" target="_blank" rel="noopener">Facebook</a><a class="b">E-mail</a></div><button class="sh">Închide</button>';
+  g.querySelector('h2').textContent=t;g.querySelector('p').textContent=sub||'Trimite linkul cui vrei.';
+  var a=g.querySelectorAll('a'),x=encodeURIComponent;
+  a[0].href='https://wa.me/?text='+x(t+' '+u);a[1].href='https://www.facebook.com/sharer/sharer.php?u='+x(u);a[2].href='mailto:?subject='+x(t)+'&body='+x(u);
+  g.querySelector('.b.p').onclick=function(){copy(u,g)};g.querySelector('.sh').onclick=function(){g.close()};
+  g.onclick=function(e){if(e.target===g)g.close()};d.body.appendChild(g);g.showModal()}
+d.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-u]');if(b)share('https://ghidoras.ro'+b.dataset.u,b.dataset.t)});
+window.Ghid={BASE:BASE,norm:norm,get:get,set:set,has:has,flip:flip,num:num,toast:toast,share:share};
+num();
+
+// ștampila de pe pagina orașului
+var st=$('.oras .st');
+if(st){var tm=$('.oras .t'),slug=st.dataset.s,pic=function(){var h=has(slug);tm.classList.toggle('are',h);st.setAttribute('aria-pressed',h);st.textContent=h?'Scoate ștampila':'Am fost aici'};
+  st.onclick=function(){flip(slug);pic();tm.classList.add('nou')};pic();window.addEventListener('storage',pic)}
 
 // filtre + „arată toate"
 var L=all('#locuri .loc'),mai=$('#locuri .mai'),cat='',LIM=12,open=false;
@@ -50,6 +54,15 @@ all('.mai[data-lista]').forEach(function(b){var li=[].slice.call(b.previousEleme
 var tb=all('.taburi button'),gr=all('.grup');
 function tab(g){gr.forEach(function(x){x.hidden=x.dataset.g!==g});tb.forEach(function(x){x.setAttribute('aria-pressed',x.dataset.g===g)})}
 if(tb.length){tb.forEach(function(b){b.onclick=function(){tab(b.dataset.g)}});tab(tb[0].dataset.g)}
+
+// un link trimis de cineva poate duce la un loc ascuns de „arată toate”
+function catre(){
+  var x=location.hash.length>1&&d.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if(!x)return;if(!/^(ARTICLE|LI)$/.test(x.tagName)){x.scrollIntoView({behavior:'instant',block:'start'});return}
+  if(x.classList.contains('loc')){if(x.hidden){cat='';open=true;all('#locuri .filtre button').forEach(function(b,i){b.setAttribute('aria-pressed',i===0)});show()}}
+  else{var g=x.closest('.grup');if(g&&g.hidden)tab(g.dataset.g);if(x.hidden){var m=x.parentNode.nextElementSibling;[].forEach.call(x.parentNode.children,function(y){y.hidden=false});if(m&&m.matches('[data-lista]'))m.remove()}}
+  x.scrollIntoView({behavior:'instant',block:'start'});x.classList.remove('tinta');void x.offsetWidth;x.classList.add('tinta')}
+window.addEventListener('hashchange',catre);catre();if(location.hash&&d.fonts)d.fonts.ready.then(catre);
 
 // harta se încarcă abia când ajungi la ea
 var h=$('#harta');
