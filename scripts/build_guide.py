@@ -65,7 +65,7 @@ def clean(s, limit):
     return out
 
 
-SKIP = re.compile(r"^(Incendi|Minister|Academia Rom|Autostrada|Eparhia|Arhivele|Tribunalul|Compania|Liceul|Colegiul|Insula Ada Kaleh|Szoborpark|Palenica|Bicaz-Stejaru|Conac, azi azil|Înalta Curte|Universitatea|Vicariatul|Sediul Comandamentului|Fostul sediu al asoc|Luminiş|Muzeul Civilizației Populare|(Primărie|Casă|Case de lemn|Biserică|Amfiteatru|Conac|Vilă|Muzeu|Clădire)$)", re.I)
+SKIP = re.compile(r"^(Incendi|Minister|Academia Rom|Autostrada|Eparhia|Arhivele|Tribunalul|Compania|Liceul|Colegiul|Insula Ada Kaleh|Szoborpark|Palenica|Bicaz-Stejaru|Conac, azi azil|Înalta Curte|Universitatea|Vicariatul|Sediul Comandamentului|Fostul sediu al asoc|Luminiş|Muzeul Civilizației Populare|(Primărie|Casă|Case de lemn|Biserică|Amfiteatru|Conac|Vilă|Muzeu|Clădire|Parc|Sere|Turn poartă|Turn de apă|Pavilion de Poartă|Capelă|Turn|Han|Fântână|Pod|Statuie|Monument)$)", re.I)
 RO = {"Cucova monastery": "Mănăstirea Cucova", "Aiud History Museum": "Muzeul de Istorie din Aiud", "Mount Hnatasya": "Vârful Hnatasia", "Vidraru Dam": "Barajul Vidraru",
       "Oak from Cajvana": "Stejarul din Cajvana", "Galati Danube Promenade": "Faleza Dunării din Galați", "Tulcea Art Museum": "Muzeul de Artă din Tulcea", "Trumpeter's tower": "Turnul Trompeților din Mediaș",
       "Miercurea Ciuc Roman Catholic Church": "Biserica romano-catolică din Miercurea Ciuc", "Heart of Jesus": "Capela Inima lui Isus", "Lake Đerdap": "Lacul Porțile de Fier",
@@ -101,6 +101,7 @@ def prepare():
         typ = next((t for t in p["types"] if re.search(r"[ăâîșț]", t)), None) or d or ""
         pois[q] = {"n": p["name"][0].upper() + p["name"][1:], "c": p["cat"], "at": [round(x, 5) for x in p["at"]], "im": im, "k": p["n"],
                    "d": (d[0].upper() + d[1:]) if d else (typ[:1].upper() + typ[1:]), "t": clean(intro.get(p.get("wp"), ""), 300), "wp": p.get("wp"), "s": p.get("site")}
+    owner = {i: c["name"] + c["county"] for c in raw["cities"] for i in c["in"]}
     cities, seen = [], defaultdict(int)
     for c in raw["cities"]: seen[norm(c["name"])] += 1
     for c in raw["cities"]:
@@ -118,9 +119,16 @@ def prepare():
         if not im:
             alt = ins or [x for x, _ in c["near"] if x in pois]
             if alt: im, src = pois[alt[0]]["im"], alt[0]
+        near, cnt = [], defaultdict(int)
+        for x, k in c["near"]:  # cel mult două locuri din același oraș vecin, fără instituții
+            if x not in pois or x in ins or LESS.search(pois[x]["n"]) or norm(pois[x]["n"]) in names: continue
+            o = owner.get(x)
+            if o and cnt[o] >= 2: continue
+            cnt[o] += 1; names.add(norm(pois[x]["n"])); near.append([x, k])
+        near = sorted(near[:9], key=lambda x: x[1])  # cele mai apropiate primele
         cities.append({"n": c["name"], "s": s, "k": c["kind"], "j": c["county"], "at": [round(x, 5) for x in c["at"]], "pop": c.get("pop"), "popy": c.get("popy"),
                        "elev": c.get("elev"), "site": c.get("site"), "wp": c.get("wp"), "t": clean(txt, 620), "im": im, "imsrc": src,
-                       "in": ins, "near": [[x, k] for x, k in c["near"] if x in pois and x not in ins][:9]})
+                       "in": ins, "near": near})
     used = {i for c in cities for i in c["in"] + [x for x, _ in c["near"]]}
     cities.sort(key=lambda c: norm(c["n"]))
     DATA.write_text(json.dumps({"generat": dt.date.today().isoformat(), "orase": cities, "locuri": {q: p for q, p in pois.items() if q in used}}, ensure_ascii=False, separators=(",", ":")))
@@ -247,7 +255,10 @@ def city_page(c, cities, pois, loca):
         pts = [[p["n"], *p["at"], p["q"]] for p in P + [x for x, _ in N]]
         b += f'<section id="pe-harta"><h2>Obiectivele pe hartă</h2><div id="harta" role="region" aria-label="Harta obiectivelor"></div><script type="application/json" id="puncte">{json.dumps(pts, ensure_ascii=False).replace("</", "<\\/")}</script></section>'
     if N:
-        b += f'<section><h2>În împrejurimi</h2><p class="sub">Distanțele sunt în linie dreaptă din centru.</p><div class="locuri">' + "".join(loc(p, f'La {max(d,1)} km. {p["d"]}'.strip()) for p, d in N) + "</div></section>"
+        b += f'<section><h2>În împrejurimi</h2><p class="sub">Distanțele sunt în linie dreaptă din centru.</p><div class="locuri">' + "".join(loc(p, f'La {max(d,1)} km. {p["d"]}'.strip()) for p, d in N) + "</div>"
+        big = sorted((o for o in cities if o is not c and len(o["in"]) >= 10 and km(c["at"], o["at"]) <= 35), key=lambda o: km(c["at"], o["at"]))[:2]
+        for o in big: b += f'<p><a href="/orase/{o["s"]}/#locuri"><b>Vezi și ghidul {e(o["n"])}</b></a>, cu {len(o["in"])}{" de" if len(o["in"]) > 19 else ""} locuri, la {max(round(km(c["at"], o["at"])), 1)} km</p>'
+        b += "</section>"
     ne = sorted(((km(c["at"], o["at"]), o["s"], o["n"]) for o in cities if o is not c))[:5]
     b += '<section><h2>Mergi mai departe</h2><nav class="panou" aria-label="Orașe apropiate"><ul>' + "".join(f'<li><a href="/orase/{s}/"><span>{e(nm)}</span><span>{max(round(d),1)} km</span></a></li>' for d, s, nm in ne) + "</ul></nav></section></main>"
     ld = {"@context": "https://schema.org", "@type": "TouristDestination", "name": n, "url": f"{SITE}/orase/{c['s']}/", "geo": {"@type": "GeoCoordinates", "latitude": c["at"][0], "longitude": c["at"][1]},

@@ -13,7 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / ".guide-cache"; CACHE.mkdir(exist_ok=True)
 UA = "GhidOras/1.0 (https://ghidoras.ro)"
-MAX_IN, MAX_IN_BIG, MAX_NEAR, NEAR_KM = 24, 48, 9, 35
+MAX_IN, MAX_IN_BIG, MAX_NEAR, NEAR_KM, PER_ORAS = 24, 48, 9, 35, 5  # build_guide.py păstrează apoi cel mult 2 pe oraș
 
 
 def get(url, data=None, tries=200):
@@ -144,8 +144,20 @@ def main():
         if own and km(p["at"], cities[own]["at"]) > 40: own = None
         if own: inside[own].append(p)
         for d, q in ds:
-            if d > NEAR_KM: break
-            if q != own and (d > 0): near[q].append((p["n"] / (1 + d / 12), d, p))
+            if d > 50: break
+            if q == own: continue
+            p["own"] = own
+            if d <= NEAR_KM or not own: near[q].append((p["n"] / (1 + d / 12), d, p))
+    # un oraș mare din vecinătate nu trebuie să ocupe toată lista: cel mult PER_ORAS locuri din fiecare
+    for q in near:
+        cnt, keep = defaultdict(int), []
+        for x in sorted(near[q], key=lambda x: -x[0]):
+            o = x[2].get("own")
+            if o:
+                cnt[o] += 1
+                if cnt[o] > PER_ORAS: continue
+            keep.append(x)
+        near[q] = keep
     for q, c in cities.items():
         if len(near[q]) < 4:  # zone cu puține obiective: căutăm mai departe
             have = {p["q"] for _, _, p in near[q]} | {p["q"] for p in inside[q]}
@@ -155,7 +167,7 @@ def main():
     for q, c in cities.items():
         cap = MAX_IN_BIG if c.get("pop", 0) > 200000 else MAX_IN
         c["in"] = [p["q"] for p in sorted(inside[q], key=lambda p: -p["n"])[:cap]]
-        c["near"] = [(p["q"], round(d)) for _, d, p in sorted(near[q], key=lambda x: -x[0])[:MAX_NEAR + 5]]
+        c["near"] = [(p["q"], round(d)) for _, d, p in sorted(near[q], key=lambda x: -x[0])[:MAX_NEAR + 14]]
         for i in c["in"] + [x for x, _ in c["near"]]: chosen[i] = good[i]
     print(len(chosen), "obiective alese", flush=True)
 
@@ -194,7 +206,8 @@ def main():
 
     # texte introductive
     titles = sorted({x["wp"] for x in list(cities.values()) + list(chosen.values()) if x.get("wp")})
-    intro = {}
+    intro = json.loads(old.read_text())["intro"] if old.exists() else {}
+    titles = [t for t in titles if t not in intro]
     print(len(titles), "articole Wikipedia", flush=True)
     # Export oficial (mult mai rapid decât API-ul): linii [titlu, introducere, redirecționări] din
     # dumps.wikimedia.org/other/cirrus_search_index/<data>/index_name=rowiki_content/
@@ -204,7 +217,7 @@ def main():
             t, text, red = json.loads(line)
             for x in [t] + red:
                 if x in want and text: intro[x] = text
-    titles = [t for t in titles if t not in intro] if intro else titles
+    titles = [t for t in titles if t not in intro]
     print(len(intro), "texte din export", flush=True)
     for k in range(0, len(titles), 20):
         d = get("https://ro.wikipedia.org/w/api.php", {"action": "query", "format": "json", "formatversion": 2, "prop": "extracts",
