@@ -39,7 +39,7 @@ def strip_par(s):
 
 def clean(s, limit):
     s = strip_par(re.sub(r"\[[^\]]*\]|\u200b|\ufeff", "", s or ""))
-    s = re.sub(r"^Portal\s+(\w+)\s+(?=\1)", "", s.strip())
+    s = s.strip()
     for _ in range(6):  # notele „Pentru alte sensuri, vedeți…” nu fac parte din text
         m = re.match(r"(Acest articol|Această pagină|Pentru |Nu confunda|Pagina „)", s)
         see = re.search(r"\bvede[țt]i\b", s[:170])
@@ -47,6 +47,7 @@ def clean(s, limit):
         cut = re.search(r"\.\s+(?=[A-ZĂÂÎȘȚ„])", s[see.end() if see and not m else 0:])
         if not cut: break
         s = s[(see.end() if see and not m else 0) + cut.end():]
+    s = re.sub(r"^Portal\s+(\w+)\s+(?=\1)", "", s.strip())
     s = re.sub(r"\s+", " ", s).replace(" ,", ",").replace(" .", ".").replace(" ;", ";").strip()
     if len(s) < 40 or re.search(r"\{\{|displaystyle|Coordonate:", s): return ""
     s = re.sub(r"(?<=\.) (?:[a-z]\. ?)+,? ?„[^.]*?i\. e\.(?= )", "", s)
